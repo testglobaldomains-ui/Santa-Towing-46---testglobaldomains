@@ -6,24 +6,18 @@ import {
   KeyRound,
   Eye,
   EyeOff,
-  ShieldCheck,
   ArrowRight,
   AlertCircle,
   HelpCircle,
   CheckCircle2,
-  Sparkles,
-  Info,
   X,
-  UserCheck,
-  Briefcase,
+  User,
+  UserPlus,
 } from 'lucide-react';
 import {
   authenticate,
+  registerAccount,
   isAuthenticated,
-  DEMO_ADMIN,
-  DEMO_STAFF,
-  AUTH_NOTICE,
-  resetToDefaultAccounts,
 } from '@/lib/auth';
 import { useContent } from '@/hooks/useContent';
 import SEO from '@/components/seo/SEO';
@@ -36,10 +30,14 @@ export default function AdminLogin() {
   const logoUrl = useContent('global.logo.url', santaLogo);
   const brandName = useContent('global.brand.name', 'Santa Towing & Garage Services Ltd.');
 
-  // Form input states automatically prefilled with Demo Administrator credentials
-  const [email, setEmail] = useState<string>(DEMO_ADMIN.email);
-  const [password, setPassword] = useState<string>(DEMO_ADMIN.password);
+  // Auth mode & form input states
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [fullName, setFullName] = useState<string>('');
+  const [email, setEmail] = useState<string>('');
+  const [password, setPassword] = useState<string>('');
+  const [confirmPassword, setConfirmPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
 
   // Submission & feedback states
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -65,17 +63,15 @@ export default function AdminLogin() {
     }
   }, [navigate, fromPath]);
 
-  // One-click switcher helpers for demo convenience
-  const handleFillDemoAdmin = () => {
-    setEmail(DEMO_ADMIN.email);
-    setPassword(DEMO_ADMIN.password);
+  const switchMode = (nextMode: 'signin' | 'signup') => {
+    if (nextMode === authMode) return;
+    setAuthMode(nextMode);
     setErrorMsg('');
-  };
-
-  const handleFillDemoStaff = () => {
-    setEmail(DEMO_STAFF.email);
-    setPassword(DEMO_STAFF.password);
-    setErrorMsg('');
+    setSuccessMsg('');
+    setPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+    setShowConfirmPassword(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -84,6 +80,11 @@ export default function AdminLogin() {
 
     setErrorMsg('');
     setSuccessMsg('');
+
+    if (authMode === 'signup' && fullName.trim().length < 2) {
+      setErrorMsg('Please enter your full name (at least 2 characters).');
+      return;
+    }
 
     if (!email.trim()) {
       setErrorMsg('Please enter your email address.');
@@ -95,17 +96,44 @@ export default function AdminLogin() {
       return;
     }
 
+    if (authMode === 'signup' && password.trim().length < 8) {
+      setErrorMsg('Password must be at least 8 characters long.');
+      return;
+    }
+
+    if (!confirmPassword) {
+      setErrorMsg('Please confirm your password.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setErrorMsg('Password and confirm password do not match.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      const result = await authenticate(email, password);
+      const result =
+        authMode === 'signup'
+          ? await registerAccount({ name: fullName, email, password })
+          : await authenticate(email, password);
 
       if (result.success && result.user) {
-        setSuccessMsg(`Welcome, ${result.user.name}! Redirecting to console...`);
+        setSuccessMsg(
+          authMode === 'signup'
+            ? `Account created for ${result.user.name}! Redirecting to console...`
+            : `Welcome, ${result.user.name}! Redirecting to console...`
+        );
         setTimeout(() => {
           navigate(fromPath, { replace: true });
         }, 300);
       } else {
-        setErrorMsg(result.error || 'Invalid credentials. Please verify your email and password.');
+        setErrorMsg(
+          result.error ||
+            (authMode === 'signup'
+              ? 'Unable to create account. Please verify your details and try again.'
+              : 'Invalid credentials. Please verify your email and password.')
+        );
       }
     } catch (err) {
       setErrorMsg('An unexpected error occurred during authentication. Please retry.');
@@ -120,20 +148,11 @@ export default function AdminLogin() {
     setForgotPasswordSubmitted(true);
   };
 
-  const handleResetDemoState = () => {
-    resetToDefaultAccounts();
-    setEmail(DEMO_ADMIN.email);
-    setPassword(DEMO_ADMIN.password);
-    setErrorMsg('');
-    setShowForgotPasswordModal(false);
-    setForgotPasswordSubmitted(false);
-  };
-
   return (
     <div className="relative overflow-hidden min-h-screen bg-slate-900 flex flex-col justify-center items-center p-4 sm:p-6 lg:p-8 antialiased">
       <SEO
         title="Admin Portal Login | Santa Towing"
-        description="Temporary frontend-only demo admin portal login for Santa Towing Ghana."
+        description="Admin portal login for Santa Towing Ghana."
         noindex={true}
       />
 
@@ -171,62 +190,58 @@ export default function AdminLogin() {
           {/* Header */}
           <div className="flex items-center gap-3 mb-5">
             <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#015557] flex items-center justify-center shrink-0 shadow-xs border border-emerald-100">
-              <Lock className="w-5 h-5" />
+              {authMode === 'signup' ? (
+                <UserPlus className="w-5 h-5" />
+              ) : (
+                <Lock className="w-5 h-5" />
+              )}
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900 leading-tight">
-                Sign In to Console
+                {authMode === 'signup' ? 'Create Portal Account' : 'Sign In to Console'}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Enter your administrative credentials to continue
+                {authMode === 'signup'
+                  ? 'Register a staff account to access operations tools'
+                  : 'Enter your administrative credentials to continue'}
               </p>
             </div>
           </div>
 
-          {/* Quick Demo Credentials Switcher */}
-          <div className="mb-5 p-3 rounded-xl bg-slate-50 border border-slate-200">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#015557]" />
-                Demo Credentials
-              </span>
-              <span className="text-[10px] text-emerald-700 font-semibold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                Prefilled
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleFillDemoAdmin}
-                className={`text-left p-2 rounded-lg border text-xs transition-all cursor-pointer ${
-                  email === DEMO_ADMIN.email
-                    ? 'border-[#015557] bg-emerald-50/80 text-[#015557] font-semibold ring-1 ring-[#015557]'
-                    : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
-                }`}
-              >
-                <div className="flex items-center gap-1 font-bold text-[11px]">
-                  <UserCheck className="w-3 h-3 text-[#015557]" />
-                  <span>Admin</span>
-                </div>
-                <div className="text-[10px] text-slate-500 truncate mt-0.5">Full access</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleFillDemoStaff}
-                className={`text-left p-2 rounded-lg border text-xs transition-all cursor-pointer ${
-                  email === DEMO_STAFF.email
-                    ? 'border-[#015557] bg-emerald-50/80 text-[#015557] font-semibold ring-1 ring-[#015557]'
-                    : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
-                }`}
-              >
-                <div className="flex items-center gap-1 font-bold text-[11px]">
-                  <Briefcase className="w-3 h-3 text-[#015557]" />
-                  <span>Staff</span>
-                </div>
-                <div className="text-[10px] text-slate-500 truncate mt-0.5">Restricted</div>
-              </button>
-            </div>
+          {/* Mode Switcher Tabs */}
+          <div
+            role="tablist"
+            aria-label="Authentication mode"
+            className="grid grid-cols-2 gap-1.5 p-1 mb-5 rounded-xl bg-slate-100 border border-slate-200"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={authMode === 'signin'}
+              onClick={() => switchMode('signin')}
+              disabled={isSubmitting}
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                authMode === 'signin'
+                  ? 'bg-white text-[#015557] shadow-xs ring-1 ring-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={authMode === 'signup'}
+              onClick={() => switchMode('signup')}
+              disabled={isSubmitting}
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                authMode === 'signup'
+                  ? 'bg-white text-[#015557] shadow-xs ring-1 ring-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Create Account
+            </button>
           </div>
 
           {/* Form */}
@@ -248,6 +263,33 @@ export default function AdminLogin() {
               >
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
                 <span className="font-medium leading-relaxed">{successMsg}</span>
+              </div>
+            )}
+
+            {/* Full Name Input (Sign Up only) */}
+            {authMode === 'signup' && (
+              <div>
+                <label
+                  htmlFor="admin-full-name"
+                  className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5"
+                >
+                  Full Name
+                </label>
+                <div className="relative">
+                  <input
+                    id="admin-full-name"
+                    type="text"
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    maxLength={80}
+                    placeholder="Kwame Mensah"
+                    required
+                    disabled={isSubmitting}
+                    className="w-full min-h-[46px] pl-10 pr-3.5 text-sm bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#015557] focus-visible:border-[#015557] transition-all disabled:opacity-50"
+                  />
+                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
               </div>
             )}
 
@@ -285,19 +327,23 @@ export default function AdminLogin() {
                 >
                   Password
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setShowForgotPasswordModal(true)}
-                  className="text-xs text-[#015557] hover:underline font-semibold cursor-pointer"
-                >
-                  Forgot Password?
-                </button>
+                {authMode === 'signin' ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowForgotPasswordModal(true)}
+                    className="text-xs text-[#015557] hover:underline font-semibold cursor-pointer"
+                  >
+                    Forgot Password?
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-slate-500">Min. 8 characters</span>
+                )}
               </div>
               <div className="relative">
                 <input
                   id="admin-password"
                   type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
+                  autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   maxLength={128}
@@ -318,19 +364,56 @@ export default function AdminLogin() {
               </div>
             </div>
 
-            {/* Security Architecture Transparency Notice */}
-            <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 text-amber-900">
-              <div className="flex items-start gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                <div className="text-[11px] leading-relaxed">
-                  <span className="font-bold block text-slate-900 mb-0.5">
-                    Temporary Demo Authentication (Not Production-Secure)
-                  </span>
-                  <p className="text-slate-700">
-                    {AUTH_NOTICE}
-                  </p>
-                </div>
+            {/* Confirm Password Input */}
+            <div>
+              <label
+                htmlFor="admin-confirm-password"
+                className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5"
+              >
+                Confirm Password
+              </label>
+              <div className="relative">
+                <input
+                  id="admin-confirm-password"
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  maxLength={128}
+                  placeholder="••••••••••••"
+                  required
+                  disabled={isSubmitting}
+                  className="w-full min-h-[46px] pl-10 pr-11 text-sm bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#015557] focus-visible:border-[#015557] transition-all disabled:opacity-50"
+                />
+                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-slate-700 rounded-lg min-h-[40px] min-w-[40px] flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
+              {confirmPassword && (
+                <p
+                  className={`text-xs mt-1.5 flex items-center gap-1 font-medium ${
+                    password === confirmPassword ? 'text-emerald-700' : 'text-[#d80000]'
+                  }`}
+                >
+                  {password === confirmPassword ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Passwords match.</span>
+                    </>
+                  ) : (
+                    <>
+                      <AlertCircle className="w-3.5 h-3.5" />
+                      <span>Passwords do not match.</span>
+                    </>
+                  )}
+                </p>
+              )}
             </div>
 
             {/* Submit button */}
@@ -342,11 +425,15 @@ export default function AdminLogin() {
               {isSubmitting ? (
                 <span className="flex items-center gap-2">
                   <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Verifying Credentials...</span>
+                  <span>
+                    {authMode === 'signup' ? 'Creating Account...' : 'Verifying Credentials...'}
+                  </span>
                 </span>
               ) : (
                 <>
-                  <span>Sign In to Admin Console</span>
+                  <span>
+                    {authMode === 'signup' ? 'Create Account' : 'Sign In to Admin Console'}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
@@ -430,7 +517,7 @@ export default function AdminLogin() {
                     value={forgotEmail}
                     onChange={(e) => setForgotEmail(e.target.value)}
                     maxLength={120}
-                    placeholder="demo.admin@example.com"
+                    placeholder="name@example.com"
                     required
                     className="w-full min-h-[44px] px-3.5 text-sm bg-slate-50 border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#015557]"
                   />
@@ -443,13 +530,6 @@ export default function AdminLogin() {
                   >
                     Request Password Reset
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleResetDemoState}
-                    className="min-h-[42px] px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl cursor-pointer"
-                  >
-                    Restore Demo Credentials
-                  </button>
                 </div>
               </form>
             ) : (
@@ -457,28 +537,22 @@ export default function AdminLogin() {
                 <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-start gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                   <div className="leading-relaxed">
-                    <p className="font-bold mb-1">Reset Instructions Simulated</p>
+                    <p className="font-bold mb-1">Reset Request Logged</p>
                     <p>
-                      In a production deployment with a cloud auth provider configured, a reset token would be dispatched to <strong>{forgotEmail}</strong>.
+                      If an account exists for <strong>{forgotEmail}</strong>, please contact your system administrator or configure a cloud auth provider to dispatch password reset instructions.
                     </p>
-                    <p className="mt-1">
-                      For this environment, your active credentials are the demonstration accounts:
-                    </p>
-                    <ul className="list-disc pl-4 mt-1 space-y-0.5">
-                      <li><strong>Admin:</strong> demo.admin@example.com / DemoAdmin@2026!</li>
-                      <li><strong>Staff:</strong> demo.staff@example.com / DemoStaff@2026!</li>
-                    </ul>
                   </div>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => {
-                    handleResetDemoState();
+                    setShowForgotPasswordModal(false);
+                    setForgotPasswordSubmitted(false);
                   }}
                   className="w-full min-h-[42px] px-4 py-2 bg-[#015557] hover:bg-[#014345] text-white text-xs font-semibold rounded-xl cursor-pointer"
                 >
-                  Use Demo Credentials &amp; Close
+                  Close
                 </button>
               </div>
             )}

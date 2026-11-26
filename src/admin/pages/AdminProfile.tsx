@@ -40,7 +40,6 @@ import {
   getCurrentUser,
   updatePassword,
   AUTH_NOTICE,
-  resetToDefaultAccounts,
 } from '@/lib/auth';
 import {
   exportBackupData,
@@ -397,7 +396,7 @@ export default function AdminProfile() {
 
     setIsUpdatingPassword(true);
     try {
-      const emailToUpdate = currentUser?.email || adminEmail || 'demo.admin@example.com';
+      const emailToUpdate = currentUser?.email || adminEmail || 'admin@santatowing.com';
       const result = await updatePassword(emailToUpdate, currentPassword, newPassword);
       if (result.success) {
         toast.success('Password updated successfully! Your new admin access credentials are active.');
@@ -919,7 +918,7 @@ export default function AdminProfile() {
                     <div>
                       <span className="font-semibold text-slate-800 block">Updating account for:</span>
                       <span className="font-mono text-slate-600">
-                        {currentUser?.email || adminEmail || 'demo.admin@example.com'}
+                        {currentUser?.email || adminEmail || 'admin@santatowing.com'}
                       </span>
                     </div>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-[#015557] uppercase">
@@ -1115,25 +1114,18 @@ export default function AdminProfile() {
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-amber-950 leading-tight">
-                      Temporary Frontend-Only Demo Authentication
+                      Client-Side Session Authentication
                     </h3>
                     <p className="text-xs text-amber-800 mt-1">
-                      Development and testing credentials stored locally in the browser (not production-secure).
+                      Account hashes and session tokens are managed locally in the browser.
                     </p>
                   </div>
                 </div>
 
                 <div className="text-xs sm:text-sm text-amber-900 space-y-2.5 leading-relaxed">
                   <p>
-                    <strong>Demo Environment Notice:</strong> {AUTH_NOTICE}
+                    <strong>Security Notice:</strong> {AUTH_NOTICE}
                   </p>
-                  <p>
-                    <strong>Temporary Demo Accounts:</strong> For frontend development and testing without a backend server, use these demo accounts:
-                  </p>
-                  <ul className="list-disc pl-5 text-xs text-amber-900 space-y-1">
-                    <li><strong>Demo Administrator:</strong> <code>demo.admin@example.com</code> / <code>DemoAdmin@2026!</code> (Full dashboard access)</li>
-                    <li><strong>Demo Staff Operations:</strong> <code>demo.staff@example.com</code> / <code>DemoStaff@2026!</code> (Restricted access)</li>
-                  </ul>
                 </div>
 
                 <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -1417,7 +1409,7 @@ export default function AdminProfile() {
               {activeTab === 'security' && (
                 <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
                   <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">
-                    Demo Session Status
+                    Session Status
                   </span>
 
                   <div className="flex items-center gap-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200">
@@ -1426,10 +1418,10 @@ export default function AdminProfile() {
                     </div>
                     <div>
                       <span className="text-xs font-bold text-slate-900 block">
-                        Frontend-Only Demo Auth
+                        Local Browser Auth
                       </span>
                       <span className="text-[11px] text-slate-600">
-                        Browser-local session for development &amp; testing
+                        Browser-local session storage
                       </span>
                     </div>
                   </div>
@@ -1437,12 +1429,12 @@ export default function AdminProfile() {
                   <div className="space-y-2 text-xs text-slate-600">
                     <div className="flex justify-between py-1 border-b border-slate-100">
                       <span>Auth Mode</span>
-                      <span className="font-mono text-amber-800 font-semibold">Temporary Demo (Browser)</span>
+                      <span className="font-mono text-amber-800 font-semibold">Client-Side (Browser)</span>
                     </div>
                     <div className="flex justify-between py-1 border-b border-slate-100">
                       <span>Active Account</span>
                       <span className="font-mono text-slate-900 font-semibold truncate max-w-[150px]">
-                        {currentUser?.email || 'demo.admin@example.com'}
+                        {currentUser?.email || 'Not signed in'}
                       </span>
                     </div>
                     <div className="flex justify-between py-1 border-b border-slate-100">

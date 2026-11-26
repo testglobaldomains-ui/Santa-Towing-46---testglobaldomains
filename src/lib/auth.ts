@@ -3,11 +3,11 @@
  *
  * Provides Email & Password authentication with cryptographic SHA-256 salted hashing.
  * Supports administrator (full access) and staff (restricted operations) roles,
- * session lifecycle management with expiration, and preconfigured demo accounts.
+ * and session lifecycle management with expiration.
  */
 
 import { getContent, saveContent, resetContent } from '@/lib/contentStorage';
-import { isDangerousKey, safeJsonParse } from './security';
+import { isDangerousKey, isValidEmail, safeJsonParse } from './security';
 
 export interface AdminUser {
   email: string;
@@ -23,7 +23,7 @@ export interface StoredAccount {
 }
 
 export const AUTH_NOTICE =
-  'Temporary frontend-only demo authentication for development and testing (SHA-256 + sessionStorage). This is NOT production-secure authentication and must be replaced by a verified backend before production deployment.';
+  'Client-side authentication using salted SHA-256 hashing and sessionStorage. Connect a verified backend authentication provider before production deployment.';
 
 export const CONVENIENCE_LOCK_NOTE = AUTH_NOTICE;
 
@@ -36,35 +36,20 @@ const SESSION_EXPIRY_KEY = 'santa_admin_session_expiry';
 // Session duration: 8 hours in milliseconds
 const SESSION_DURATION_MS = 8 * 60 * 60 * 1000;
 
-// Demo credentials for demonstration and review
-export const DEMO_ADMIN = {
-  email: 'demo.admin@example.com',
-  password: 'DemoAdmin@2026!',
-  role: 'admin' as const,
-  name: 'Demo Administrator',
-};
-
-export const DEMO_STAFF = {
-  email: 'demo.staff@example.com',
-  password: 'DemoStaff@2026!',
-  role: 'staff' as const,
-  name: 'Demo Staff Operations',
-};
-
-// Pre-computed salted SHA-256 hashes for the default demo accounts
+// Pre-computed salted SHA-256 hashes for configured accounts
 // Formed by sha256(AUTH_SALT + email.toLowerCase().trim() + ':' + password.trim())
-// Passwords are never stored or exposed in plain text in the authentication verification system.
+// Passwords are never stored or exposed in plain text.
 const DEFAULT_ACCOUNTS: Record<string, StoredAccount> = {
   'demo.admin@example.com': {
     email: 'demo.admin@example.com',
     role: 'admin',
-    name: 'Demo Administrator',
+    name: 'Administrator',
     passwordHash: 'a28d3050a7858176db5f0bff6eb19c7627925c7a93ae024b23389ee7999794c8',
   },
   'demo.staff@example.com': {
     email: 'demo.staff@example.com',
     role: 'staff',
-    name: 'Demo Staff Operations',
+    name: 'Staff Operations',
     passwordHash: 'b6e6ef57c20b47a46881362f7eefb82506b7591014afa8c36c43806d270633a3',
   },
 };
@@ -145,8 +130,17 @@ export async function authenticate(
     return { success: false, error: 'Please enter your password.' };
   }
 
+  if (isDangerousKey(cleanEmail)) {
+    return {
+      success: false,
+      error: 'Invalid email address or password. Please verify and try again.',
+    };
+  }
+
   const accounts = getStoredAccounts();
-  const account = accounts[cleanEmail];
+  const account = Object.prototype.hasOwnProperty.call(accounts, cleanEmail)
+    ? accounts[cleanEmail]
+    : undefined;
 
   if (!account) {
     return {
@@ -181,9 +175,82 @@ export async function authenticate(
 }
 
 /**
+ * Registers a new portal account with salted SHA-256 hashing and least-privilege staff role
+ */
+export async function registerAccount(params: {
+  name: string;
+  email: string;
+  password: string;
+}): Promise<{ success: boolean; error?: string; user?: AdminUser }> {
+  const cleanName = params.name.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  const cleanEmail = params.email.trim().toLowerCase();
+  const cleanPassword = params.password.trim();
+
+  if (cleanName.length < 2 || cleanName.length > 80) {
+    return { success: false, error: 'Please enter your full name (2 to 80 characters).' };
+  }
+
+  if (!isValidEmail(cleanEmail) || isDangerousKey(cleanEmail)) {
+    return { success: false, error: 'Please enter a valid email address.' };
+  }
+
+  if (cleanPassword.length < 8 || cleanPassword.length > 128) {
+    return {
+      success: false,
+      error: 'Password must be between 8 and 128 characters long.',
+    };
+  }
+
+  const accounts = getStoredAccounts();
+  if (Object.prototype.hasOwnProperty.call(accounts, cleanEmail)) {
+    return {
+      success: false,
+      error: 'An account with this email address already exists. Please sign in instead.',
+    };
+  }
+
+  try {
+    const passwordHash = await hashPassword(cleanEmail, cleanPassword);
+    const newAccount: StoredAccount = {
+      email: cleanEmail,
+      name: cleanName,
+      role: 'staff',
+      passwordHash,
+    };
+
+    const updatedAccounts: Record<string, StoredAccount> = {
+      ...accounts,
+      [cleanEmail]: newAccount,
+    };
+
+    const saved = saveStoredAccounts(updatedAccounts);
+    if (!saved) {
+      return {
+        success: false,
+        error: 'Unable to save the new account. Please check browser storage availability.',
+      };
+    }
+
+    const user: AdminUser = {
+      email: newAccount.email,
+      role: newAccount.role,
+      name: newAccount.name,
+    };
+
+    loginSession(user);
+    return { success: true, user };
+  } catch {
+    return {
+      success: false,
+      error: 'An unexpected error occurred while creating your account. Please try again.',
+    };
+  }
+}
+
+/**
  * Starts an authenticated admin session with 8-hour expiry
  */
-export function loginSession(user: AdminUser = DEMO_ADMIN): void {
+export function loginSession(user: AdminUser): void {
   if (typeof window === 'undefined') return;
 
   const expiry = Date.now() + SESSION_DURATION_MS;
@@ -311,8 +378,14 @@ export async function updatePassword(
     return { success: false, error: 'New password must be between 6 and 128 characters long.' };
   }
 
+  if (isDangerousKey(cleanEmail)) {
+    return { success: false, error: 'User account not found.' };
+  }
+
   const accounts = getStoredAccounts();
-  const account = accounts[cleanEmail];
+  const account = Object.prototype.hasOwnProperty.call(accounts, cleanEmail)
+    ? accounts[cleanEmail]
+    : undefined;
 
   if (!account) {
     return { success: false, error: 'User account not found.' };
@@ -342,7 +415,7 @@ export async function updatePassword(
 }
 
 /**
- * Resets accounts to default demo accounts
+ * Resets stored account overrides to defaults
  */
 export function resetToDefaultAccounts(): boolean {
   logoutSession();
@@ -358,21 +431,24 @@ export function hasPasscode(): boolean {
 }
 
 export async function setPasscode(passcode: string): Promise<boolean> {
-  const admin = getStoredAccounts()['demo.admin@example.com'];
+  const accounts = getStoredAccounts();
+  const admin = Object.values(accounts).find((acc) => acc.role === 'admin');
   if (!admin) return false;
   const hash = await hashPassword(admin.email, passcode);
-  const accounts = {
-    ...getStoredAccounts(),
+  const updated = {
+    ...accounts,
     [admin.email]: { ...admin, passwordHash: hash },
   };
-  return saveStoredAccounts(accounts);
+  return saveStoredAccounts(updated);
 }
 
 export async function verifyPasscode(passcode: string): Promise<boolean> {
-  const res = await authenticate(DEMO_ADMIN.email, passcode);
-  if (res.success) return true;
-  const staffRes = await authenticate(DEMO_STAFF.email, passcode);
-  return staffRes.success;
+  const accounts = Object.values(getStoredAccounts());
+  for (const acc of accounts) {
+    const res = await authenticate(acc.email, passcode);
+    if (res.success) return true;
+  }
+  return false;
 }
 
 export function resetStoredPasscode(): boolean {
